@@ -7,8 +7,9 @@ precision highp int;
 in vec2 v_uv;
 out vec4 fragColor;
 
-uniform sampler2D u_original;     // sRGB texture; sample → linear via internalformat
-uniform sampler2D u_depth;        // R channel = depth
+uniform highp sampler2D u_original; // native-resolution sRGB, sampled in linear light
+uniform float u_sourceMix;
+uniform highp sampler2D u_depth;   // R = lamp depth, G = broad source exposure (128 + 120 * stops)
 uniform sampler2D u_normals;      // (n*0.5 + 0.5) RGB
 uniform sampler2D u_mask;
 uniform sampler2D u_confidence;   // R channel = per-pixel depth confidence in [0, 1]
@@ -30,6 +31,7 @@ uniform float u_l_intensity[MAX_LIGHTS];
 uniform float u_l_falloff[MAX_LIGHTS];
 uniform float u_l_cone_angle[MAX_LIGHTS];
 uniform float u_l_softness[MAX_LIGHTS];
+uniform float u_l_wrap[MAX_LIGHTS];
 uniform int  u_l_affects[MAX_LIGHTS];
 uniform int  u_l_enabled[MAX_LIGHTS];
 uniform int  u_l_hasGobo[MAX_LIGHTS];
@@ -154,8 +156,10 @@ float sample_gobo(int i, vec2 uv) {
 
 void main() {
   vec3 original = texture(u_original, v_uv).rgb;  // already linear (sRGB sampler)
-  float depth = texture(u_depth, v_uv).r;
-  vec3 N = texture(u_normals, v_uv).rgb * 2.0 - 1.0;
+  vec4 geometry = texture(u_depth, v_uv);
+  float depth = geometry.r;
+  vec4 normalData = texture(u_normals,v_uv);
+  vec3 N = normalData.rgb * 2.0 - 1.0;
   N = normalize(N);
   float maskV = u_haveMask == 1 ? texture(u_mask, v_uv).r : 1.0;
   float confV = u_haveConfidence == 1 ? texture(u_confidence, v_uv).r : 1.0;
@@ -166,14 +170,14 @@ void main() {
 
   vec3 P = vec3(v_uv.x, v_uv.y, depth);
 
-  // Confidence weights only the per-light contributions (not ambient), so
-  // low-confidence regions still get ambient illumination from the original.
-  // Per-zone ambient: subject vs background blended by mask. When no mask is
-  // present we fall back to the global ambient.
+  // Ambient, when requested by a caller, also acts on diffuse reflectance.
   float ambient_v = u_haveMask == 1
     ? mix(u_ambient_background, u_ambient_subject, maskV)
     : u_ambient;
-  vec3 total = ambient_v * original;
+  // One smooth scalar for all three original channels. Eyes, lips and hair
+  // retain their original chromaticity and fine-scale exposure ratios.
+  vec3 albedo = original * exp2((128.0-255.0*geometry.g)/120.0);
+  vec3 total = ambient_v * albedo;
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= u_lightCount) break;
     if (u_l_enabled[i] == 0) continue;
@@ -213,13 +217,14 @@ void main() {
       if (u_l_goboInvert[i] == 1) gobo = 1.0 - gobo;
     }
 
-    float diff = max(dot(N, Lvec), 0.0);
+    float wrap = u_l_wrap[i];
+    float diff = max((dot(N,Lvec)+wrap)/(1.0+wrap),0.0);
     float maskW = u_l_affects[i] == 0 ? 1.0
                 : u_l_affects[i] == 1 ? maskV
                 : (1.0 - maskV);
 
     float shadow = shadow_factor(P, Lvec, maskV);
-    total += original * u_l_color[i] * u_l_intensity[i] * diff * atten * cone * gobo * maskW * confV * shadow;
+    total += albedo * u_l_color[i] * u_l_intensity[i] * diff * atten * cone * gobo * maskW * confV * shadow;
   }
 
   for (int i = 0; i < MAX_REFLECTORS; i++) {
@@ -262,7 +267,11 @@ void main() {
     total += maskAffect * (diffuse_c + glossy_c);
   }
 
-  total = clamp(total, vec3(0.0), vec3(1.0));
+  // Roll the brightest channels off together to preserve hue and highlight
+  // gradations under strong lights. Apply source mixing after tone mapping.
+  float peak=max(total.r,max(total.g,total.b));
+  if (peak>.80) total *= (.80+.20*(1.0-exp(-5.0*(peak-.80))))/peak;
+  total = mix(total,original,u_sourceMix);
   // Refine-mode mask overlay: blend a translucent blue over masked pixels so
   // the user can see what's currently selected. Applied in linear space then
   // sRGB-encoded below with everything else.

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 ASSETS = (
     "studio.css", "lighting.css", "image-zoom.css", "image-zoom.js",
-    "lighting.js", "lighting-worker.js", "lighting-presets.js",
+    "lighting.js", "lighting-worker.js", "lighting-presets.js", "material-estimate.js",
     "vendor/photo/LICENSE", "vendor/photo/renderer.js", "vendor/photo/reflector-emission.js",
     "vendor/photo/shaders/relight.vert", "vendor/photo/shaders/relight.frag",
     "vendor/ort/LICENSE", "vendor/ort/ThirdPartyNotices.txt", "vendor/ort/ort.wasm.min.mjs",
@@ -19,7 +19,7 @@ ASSETS = (
     "vendor/studiolight/rembrandt_classic.json", "vendor/studiolight/high_fashion_beauty.json",
     "vendor/studiolight/golden_hour_window.json", "vendor/studiolight/cinematic_film_noir.json",
     "vendor/studiolight/direct_on_camera_flash.json",
-    "vendor/depth-anything/LICENSE",
+    "vendor/depth-anything/LICENSE", "vendor/yunet/LICENSE", "vendor/yunet/yunet.onnx",
 )
 
 # Permit model/WASM requests to this site, and object URLs for local photos.

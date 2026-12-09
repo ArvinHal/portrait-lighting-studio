@@ -70,9 +70,6 @@ async function infer(task,image){
   const id=++serial, bitmap=await createImageBitmap(image);
   return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});worker.postMessage({id,task,bitmap},[bitmap])});
 }
-function imageDataCanvas(bytes,w,h){
-  const c=canvas(w,h);c.getContext('2d').putImageData(new ImageData(bytes,w,h),0,0);return c;
-}
 function setBusy(value){
   busy=value;
   for(const id of ['sources','fit-face','reset-face','demo-photo'])el(id).disabled=value;
@@ -98,7 +95,7 @@ function downloadBlob(blob,name){
   const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 function validateRig(spec){
-  if(!spec||!Number.isFinite(spec.ambient_intensity)||spec.ambient_intensity<0||spec.ambient_intensity>1)throw Error('环境光参数无效。');
+  if(!spec||!Number.isFinite(spec.source_mix)||spec.source_mix<0||spec.source_mix>1)throw Error('原图光混合比例无效。');
   if(spec.lookDescription!==undefined&&(typeof spec.lookDescription!=='string'||spec.lookDescription.length>180)){
     throw Error('灯效描述须在 180 字以内。');
   }
@@ -114,21 +111,27 @@ function validateRig(spec){
   }
   return spec;
 }
+function readRig(spec,legacy){
+  const result=structuredClone(spec);
+  if(legacy)result.source_mix=0;
+  delete result.ambient_intensity;
+  for(const k of Object.keys(roles))if(result[k])result[k].distance??=1.1;
+  return validateRig(result);
+}
 function applyRig(){
   const value=el('rig').value;
   const spec=value.startsWith('saved:')?saved().find(i=>i.name===value.slice(6))?.rig:presets[value];
   if(!spec)return;
-  rig=structuredClone(spec);
+  rig=readRig(spec,spec.source_mix===undefined);
   rig.lookDescription=diyPresets.find(p=>p.id===value)?.description||rig.lookDescription||'';
-  for(const k of Object.keys(roles))rig[k].distance??=1.1;
   el('scheme-name').value=value.startsWith('saved:')?value.slice(6):'';
   panel();render();
 }
 async function prepare(image){
   const maps=await infer('depth',image);
   el('output').width=image.width;el('output').height=image.height;
-  await setAssets({original_png_url:image,depth_png_url:imageDataCanvas(maps.depth,maps.width,maps.height),
-    normals_png_url:imageDataCanvas(maps.normals,maps.width,maps.height)});
+  await setAssets({original_png_url:image,depth_png_url:{bytes:maps.depth,width:maps.width,height:maps.height},
+    normals_png_url:{bytes:maps.normals,width:maps.width,height:maps.height}});
   ready=true;render();
 }
 async function loadSource(url='/api/media/'+current().id, decoded){
@@ -147,7 +150,7 @@ async function loadSource(url='/api/media/'+current().id, decoded){
   previewZoom.setImageSize(base.width, base.height);
   loadRigs();applyRig();
   await prepare(base);
-  notify('深度分析完成，可调灯或下载 · '+base.width+' × '+base.height+' px');
+  notify('原光估算完成，可调灯或下载 · '+base.width+' × '+base.height+' px');
 }
 async function loadDemoPhoto(file){
   if(!/\.(?:jpe?g|png|webp)$/i.test(file.name)||file.size>20*1024*1024){
@@ -181,11 +184,10 @@ function lightingState(){
     return {type:'spotlight',enabled:lamp.enabled,position:target.map((v,i)=>v+d*vector[i]),
       direction:vector.map(n=>-n),color:lamp.color?colorChannels(lamp.color):[1,1,1],
       color_temperature:lamp.color?null:lamp.kelvin,
-      intensity:lamp.intensity*1.65,falloff:profile.falloff_exponent*.5,cone_angle:rad(profile.beam_angle_deg/2),
-      softness:profile.edge_softness,affects:'all'};
+      intensity:lamp.intensity*2.4,falloff:profile.falloff_exponent*.5,cone_angle:rad(profile.beam_angle_deg/2),
+      softness:profile.edge_softness,wrap:profile.wrap_factor,affects:'all'};
   });
-  // The original plate already has light; retain a fraction of it for this additive preview.
-  return {ambient:.60+rig.ambient_intensity,lights,shadowStyle:'off',debugView:'render'};
+  return {ambient:0,sourceMix:rig.source_mix,lights,shadowStyle:'off',debugView:'render'};
 }
 function render(){if(ready&&rig)draw(lightingState());if(rig)radar()}
 function point(lamp){
@@ -214,7 +216,7 @@ function panel(){
   for(const chip of el('gel-swatches').children){
     chip.setAttribute('aria-pressed',String(chip.dataset.color===lamp.color?.toLowerCase()));
   }
-  const ambient=Math.round(60+rig.ambient_intensity*100);
+  const ambient=Math.round(rig.source_mix*100);
   el('ambient').value=ambient;
   el('ambient-value').textContent=ambient+'%';
   el('rig-description').textContent=rig.lookDescription||'';
@@ -258,7 +260,7 @@ function controls(){
     lightingChanged();
   };
   el('lamp-color').oninput=e=>{rig[role].color=e.target.value;lightingChanged()};
-  el('ambient').oninput=e=>{rig.ambient_intensity=(e.target.valueAsNumber-60)/100;lightingChanged()};
+  el('ambient').oninput=e=>{rig.source_mix=e.target.valueAsNumber/100;lightingChanged()};
   const chart=el('radar');
   const xy=e=>{const r=chart.getBoundingClientRect();return [(e.clientX-r.left)*500/r.width,(e.clientY-r.top)*204/r.height]};
   chart.onpointerdown=e=>{
@@ -284,8 +286,10 @@ function generationDescription() {
     const color=lamp.color?'RGB '+lamp.color:lamp.kelvin+' K';
     return [`${label}用${fixtures[lamp.modifier]||lamp.modifier}，${side}（方位 ${lamp.azimuth}°，仰角 ${lamp.elevation}°），${color}，相对距离 ${lamp.distance.toFixed(2)}，强度 ${lamp.intensity.toFixed(2)}。`];
   });
-  const description=[rig.lookDescription,...lines].filter(Boolean).join('');
-  return description+`原场景环境光参考 ${Math.round(60+rig.ambient_intensity*100)}%。保留原机位和人物动作。`;
+  if(rig.source_mix===1)return '使用定版原图的照明、阴影和反光，保留原机位和人物动作。';
+  const description=lines.length?[rig.lookDescription,...lines].filter(Boolean).join(''):'三灯全关，布光结果为全黑。';
+  const mix=rig.source_mix?`再以 ${Math.round(rig.source_mix*100)}% 比例混回原图照明。`:'';
+  return '减弱参考图中大范围的原光，按启用的灯重新布光。保留本人的五官、妆色、发丝与皮肤纹理。'+description+mix+'保留原机位和人物动作。';
 }
 
 // FaceChain's crop_and_paste geometry: estimate the least-squares similarity
@@ -355,15 +359,15 @@ async function start(){
   };
   el('export-rig').onclick=()=>{
     const name=el('scheme-name').value.trim()||el('rig').selectedOptions[0]?.textContent||'自定义';
-    downloadBlob(new Blob([JSON.stringify({version:1,name,rig},null,2)],{type:'application/json'}),name+'.json');
+    downloadBlob(new Blob([JSON.stringify({version:2,name,rig},null,2)],{type:'application/json'}),name+'.json');
   };
   el('import-rig').onclick=()=>el('rig-file').click();
   el('rig-file').onchange=async e=>{
     try{
       const file=e.target.files[0];if(!file)return;if(file.size>64000)throw Error('方案文件过大。');
       const data=JSON.parse(await file.text());
-      if(data.version!==1||typeof data.name!=='string'||!data.name.trim()||data.name.length>40)throw Error('方案格式无效。');
-      rig=validateRig(data.rig);el('scheme-name').value=data.name;el('rig').selectedIndex=-1;panel();render();notify('已导入方案，可保存到此定版。');
+      if(![1,2].includes(data.version)||!data.rig||typeof data.name!=='string'||!data.name.trim()||data.name.length>40)throw Error('方案格式无效。');
+      rig=readRig(data.rig,data.version===1);el('scheme-name').value=data.name;el('rig').selectedIndex=-1;panel();render();notify('已导入方案，可保存。');
     }catch(e){notify('导入失败：'+e.message,true)}finally{el('rig-file').value=''}
   };
   el('download').onclick=()=>{

@@ -67,6 +67,7 @@ export async function init(canvas) {
 
   locs = {
     u_original: gl.getUniformLocation(program, 'u_original'),
+    u_sourceMix: gl.getUniformLocation(program, 'u_sourceMix'),
     u_depth:    gl.getUniformLocation(program, 'u_depth'),
     u_normals:  gl.getUniformLocation(program, 'u_normals'),
     u_mask:     gl.getUniformLocation(program, 'u_mask'),
@@ -99,7 +100,7 @@ export async function init(canvas) {
 
 function buildLightUniformLocs() {
   const fields = ['type', 'position', 'direction', 'color', 'intensity',
-                  'falloff', 'cone_angle', 'softness', 'affects', 'enabled', 'hasGobo',
+                  'falloff', 'cone_angle', 'softness', 'wrap', 'affects', 'enabled', 'hasGobo',
                   'goboScale', 'goboRotation', 'goboOffset', 'goboInvert'];
   const out = {};
   for (const f of fields) out[f] = gl.getUniformLocation(program, `u_l_${f}`);
@@ -133,7 +134,8 @@ async function loadTexture(url, unit, { srgb = false, depth16 = false } = {}) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const internal = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
   const fmt = gl.RGBA;
-  gl.texImage2D(gl.TEXTURE_2D, 0, internal, fmt, gl.UNSIGNED_BYTE, img);
+  if (img.bytes) gl.texImage2D(gl.TEXTURE_2D, 0, internal, img.width, img.height, 0, fmt, gl.UNSIGNED_BYTE, img.bytes);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, internal, fmt, gl.UNSIGNED_BYTE, img);
   return t;
 }
 
@@ -186,6 +188,7 @@ export function draw(state) {
   gl.bindVertexArray(vao);
 
   gl.uniform1i(locs.u_original, 0);
+  gl.uniform1f(locs.u_sourceMix, state.sourceMix);
   gl.uniform1i(locs.u_depth, 1);
   gl.uniform1i(locs.u_normals, 2);
   gl.uniform1i(locs.u_mask, 3);
@@ -248,6 +251,7 @@ function uploadLights(lights, lightsResolved) {
   gl.uniform1fv(locs.falloff, falloff);
   gl.uniform1fv(locs.cone_angle, cone);
   gl.uniform1fv(locs.softness, soft);
+  gl.uniform1fv(locs.wrap, Float32Array.from(lights.slice(0, N), light => light.wrap || 0));
   gl.uniform1iv(locs.affects, affects);
   gl.uniform1iv(locs.enabled, enabled);
   gl.uniform1iv(locs.hasGobo, hasGobo);

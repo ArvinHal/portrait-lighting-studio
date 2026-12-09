@@ -1,4 +1,5 @@
 import * as ort from './vendor/ort/ort.wasm.min.mjs';
+import {estimateExposure} from './material-estimate.js';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/ort/', import.meta.url).href;
@@ -89,9 +90,21 @@ async function geometry(bitmap) {
   }
   const sorted = depth.slice().sort();
   const lo=sorted[Math.floor(sorted.length*.01)], hi=sorted[Math.floor(sorted.length*.99)];
-  if (!(hi>lo)) throw new Error('深度估计没有有效起伏，请更换照片。');
-  for(let i=0;i<depth.length;i++) depth[i]=Math.min(1,Math.max(0,(depth[i]-lo)/(hi-lo)));
-  return surfaceMaps(depth, width, height);
+  if(hi>lo){
+    for(let i=0;i<depth.length;i++) depth[i]=Math.min(1,Math.max(0,(depth[i]-lo)/(hi-lo)));
+  }else depth.fill(.5);
+  const maps=surfaceMaps(depth.slice(),width,height);
+  const exposure=estimateExposure(bitmap,width,height,depth,maps.normals);
+  const radius=Math.max(2,Math.round(Math.max(width,height)*.018));
+  blurField(exposure,width,height,gaussianKernel(radius),new Float32Array(depth.length));
+  for (let p=0; p<depth.length; p++) maps.depth[4*p+1]=128+120*exposure[p];
+  // Landmark guidance affects only how the new lamps reach the cheeks.
+  try {
+    refineFaceNormals(maps,await detectFaces(bitmap),bitmap.width,bitmap.height);
+  } catch(error) {
+    console.warn('面部曲率细化不可用，本图继续使用深度法线。',error);
+  }
+  return maps;
 }
 
 // A monocular depth discontinuity has no usable surface normal. Estimate slopes
@@ -175,7 +188,45 @@ function surfaceMaps(depth, width, height) {
   return {width, height, depth: dmap, normals};
 }
 
-async function landmarks(bitmap) {
+// Blend a smooth face relief inside the detected face only. Use the actual
+// eye line, nose and mouth to orient it, and retain depth-derived detail.
+function refineFaceNormals({normals,width,height},faces,photoW,photoH) {
+  for(const face of faces){
+    const [a,b,nose,lipA,lipB]=face.points;
+    const eyeSpan=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(eyeSpan<6 || eyeSpan<face.w*.17)continue;
+    const ux=(b[0]-a[0])/eyeSpan,uy=(b[1]-a[1])/eyeSpan;
+    const eyeX=(a[0]+b[0])/2,eyeY=(a[1]+b[1])/2;
+    const belowEyes=(x,y)=>(-uy*(x-eyeX)+ux*(y-eyeY))/eyeSpan;
+    const mouthY=belowEyes((lipA[0]+lipB[0])/2,(lipA[1]+lipB[1])/2);
+    if(mouthY<.45 || mouthY>1.8)continue;
+    const noseX=(ux*(nose[0]-eyeX)+uy*(nose[1]-eyeY))/eyeSpan;
+    const left=Math.max(0,Math.floor((face.cx-face.w*.75)*width/photoW));
+    const right=Math.min(width,Math.ceil((face.cx+face.w*.75)*width/photoW));
+    const top=Math.max(0,Math.floor((face.cy-face.h*.7)*height/photoH));
+    const bottom=Math.min(height,Math.ceil((face.cy+face.h*.7)*height/photoH));
+    for(let row=top;row<bottom;row++)for(let col=left;col<right;col++){
+      const px=(col+.5)*photoW/width,py=(row+.5)*photoH/height;
+      const x=((px-eyeX)*ux+(py-eyeY)*uy)/eyeSpan, y=belowEyes(px,py);
+      const fx=(x-noseX*.22)/1.03, fy=(y-mouthY*.20)/(mouthY*1.35);
+      const r=Math.hypot(fx,fy);
+      if(r>=1)continue;
+      const fade=Math.min(1,(1-r)/.24);
+      const blend=.34*fade*fade*(3-2*fade);
+      const sx=fx*1.18+noseX*.48;
+      const sy=fy*.75;
+      const at=4*(row*width+col), nz=Math.max(.15,normals[at+2]/127.5-1);
+      const nx=(1-blend)*(normals[at]/127.5-1)/nz+blend*(ux*sx-uy*sy);
+      const ny=(1-blend)*(normals[at+1]/127.5-1)/nz+blend*(uy*sx+ux*sy);
+      const len=Math.hypot(nx,ny,1);
+      normals[at]=(1+nx/len)*127.5;
+      normals[at+1]=(1+ny/len)*127.5;
+      normals[at+2]=(1+1/len)*127.5;
+    }
+  }
+}
+
+async function detectFaces(bitmap) {
   const model=await session('face');
   const size=640, prep=prepare(bitmap,size,size,false);
   const outputs=await model.run({[model.inputNames[0]]:prep.tensor}), faces=[];
@@ -193,13 +244,18 @@ async function landmarks(bitmap) {
       faces.push({score,cx,cy,w,h,points});
     }
   }
-  if(!faces.length) throw new Error('未检测到清晰人脸，请选择单人正脸或轻侧脸素材。');
   // Suppress duplicate predictions, then use the largest face as in FaceChain.
   const distinct=[];
   for(const f of faces.sort((a,b)=>b.score-a.score)){
     if(!distinct.some(g=>Math.abs(f.cx-g.cx)<Math.min(f.w,g.w)*.45 && Math.abs(f.cy-g.cy)<Math.min(f.h,g.h)*.45)) distinct.push(f);
   }
-  return distinct.sort((a,b)=>b.w*b.h-a.w*a.h)[0];
+  return distinct.sort((a,b)=>b.w*b.h-a.w*a.h);
+}
+
+async function landmarks(bitmap){
+  const [face]=await detectFaces(bitmap);
+  if(!face)throw new Error('未检测到清晰人脸，请选择单人正脸或轻侧脸素材。');
+  return face;
 }
 
 self.onmessage=async({data:{id,task,bitmap}})=>{

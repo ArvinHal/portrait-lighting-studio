@@ -46,7 +46,8 @@
   <div id="gel-swatches" aria-label="常用灯色"></div>
 </div>
 <div id="sliders"></div>
-<label class="range">原图光保留 <output id="ambient-value"></output><input id="ambient" type="range" min="60" max="160" step="1" value="65"></label>
+<label class="range">混回原图 <output id="ambient-value">0%</output><input id="ambient" type="range" min="0" max="100" step="1" value="0" aria-describedby="mix-help"></label>
+<p id="mix-help" class="fine">0% 仅使用当前灯位，三灯全关时画面全黑。100% 显示原图。单张照片的过曝反光和深阴影只能近似还原。</p>
 </fieldset>
 <label class="field">方案名称<input id="scheme-name" maxlength="40" placeholder="例如：粉裙左侧暖光"></label><button id="save" class="secondary" disabled>保存到此定版</button>
 <div class="toolbar"><button id="export-rig" class="linkbtn" disabled>导出方案 JSON</button><button id="import-rig" class="linkbtn" disabled>导入方案</button><input id="rig-file" type="file" accept="application/json,.json" hidden></div>
