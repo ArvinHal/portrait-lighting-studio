@@ -1,0 +1,25 @@
+# Only explicitly listed project files belong in the public repository.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/access.py
+!/engine.py
+!/studio.py
+!/fetch_model.py
+!/requirements.txt
+!/启动上镜工作台.cmd
+!/使用说明.md
+!/templates/
+!/web/
+/templates/*
+!/templates/login.html
+/web/vendor/depth-anything/model.onnx
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.db*
+**/*.sqlite*
+**/*.zip
+**/*.pem
+**/*.key

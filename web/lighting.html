@@ -1,0 +1,52 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灯光调试 · 映室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/web/studio.css"><link rel="stylesheet" href="/web/lighting.css"><link rel="stylesheet" href="/web/image-zoom.css"></head>
+<body><aside class="rail"><div class="brand"><span class="brandmark">◉</span><div><strong>映室</strong><small>调试部上镜系统</small></div></div>
+<nav aria-label="主导航"><a href="/#workspace">生成工作台</a><a href="/#library">定版素材库</a><a href="/#history">生成记录</a><a class="on" aria-current="page" href="/web/lighting.html">灯光调试</a></nav><div class="rail-foot"><button data-logout class="secondary">退出登录</button></div></aside>
+<script type="module" src="/web/access.js"></script>
+<main><header><span class="crumb">调试部工作空间 <b>/</b> 灯光调试</span><span class="engine online"><span></span>本地布光</span></header>
+<div class="page-heading"><div><h1>灯光调试</h1><p class="muted">对同一张样片比较灯位、灯具和色温，按定版保存方案。</p></div></div>
+<div class="light-layout"><section class="stage">
+<label class="field">样片或原始定版<select id="sources"></select></label>
+<div id="lighting-preview-anchor">
+  <section class="zoom-panel" id="lighting-preview" aria-label="灯光效果预览">
+    <div class="zoom-bar">
+      <div class="zoom-buttons">
+        <button type="button" data-zoom-step="-1" aria-label="缩小预览">−</button>
+        <input type="range" data-zoom-range min="25" max="800" step="25" value="100" aria-label="预览缩放比例">
+        <button type="button" data-zoom-step="1" aria-label="放大预览">+</button><output data-zoom-value>100%</output>
+        <button type="button" data-zoom-fit>适应窗口</button>
+      </div>
+      <div class="zoom-options">
+        <select data-zoom-layout aria-label="预览布局"><option value="both">左右对照</option><option value="effect">只看效果</option><option value="original">只看输入</option></select>
+        <button type="button" data-zoom-expand aria-expanded="false">全屏看图</button>
+      </div>
+    </div>
+    <div class="zoom-panes">
+      <figure data-zoom-pane="original"><div class="zoom-surface" tabindex="0" aria-label="输入画面浏览区"><div class="zoom-sheet"><img id="original" data-zoom-media alt="原始画面" draggable="false"></div></div><figcaption>输入画面</figcaption></figure>
+      <figure data-zoom-pane="effect"><div class="zoom-surface" tabindex="0" aria-label="布光效果浏览区"><div class="zoom-sheet"><canvas id="output" data-zoom-media aria-label="布光后画面"></canvas></div></div><figcaption>布光预览</figcaption></figure>
+    </div>
+  </section>
+</div>
+<p role="status" id="progress">正在读取素材…</p><div class="toolbar"><button id="download" class="primary" disabled>下载效果 PNG</button><button id="apply-generation" class="secondary" disabled>用于当前定版生成</button><button id="reset-face" class="secondary" hidden>撤回试贴</button></div>
+<details><summary>用一张人脸做五点对齐试贴</summary><p>本机检测双眼、鼻尖和嘴角，按最大人脸做几何对齐。可检查角度和位置，侧脸、麦克风遮挡处需要看原图核对。</p><label>选择人脸照片<input type="file" accept="image/jpeg,image/png,image/webp" id="fit-face"></label></details>
+</section>
+<section class="controls"><h2>灯光方案</h2><label class="field">选择方案<select id="rig"></select></label>
+<p id="rig-description" class="fine"></p>
+<fieldset id="settings" disabled><legend>灯位设置</legend><div id="slots" class="slots" aria-label="选择灯具"></div>
+<label class="toggle"><input id="enabled" type="checkbox"> 启用此灯</label>
+<canvas id="radar" width="500" height="204" aria-label="灯位俯视图，拖动灯点可调整方位与距离"></canvas>
+<label class="field">灯具<select id="modifier"></select></label>
+<label class="field">灯色模式<select id="color-mode"><option value="kelvin">色温</option><option value="rgb">自选颜色</option></select></label>
+<div id="gel-controls" hidden>
+  <label class="gel-picker">自选颜色 <input id="lamp-color" type="color" value="#ffffff"><output id="color-value"></output></label>
+  <div id="gel-swatches" aria-label="常用灯色"></div>
+</div>
+<div id="sliders"></div>
+<label class="range">原图光保留 <output id="ambient-value"></output><input id="ambient" type="range" min="60" max="160" step="1" value="65"></label>
+</fieldset>
+<label class="field">方案名称<input id="scheme-name" maxlength="40" placeholder="例如：粉裙左侧暖光"></label><button id="save" class="secondary" disabled>保存到此定版</button>
+<div class="toolbar"><button id="export-rig" class="linkbtn" disabled>导出方案 JSON</button><button id="import-rig" class="linkbtn" disabled>导入方案</button><input id="rig-file" type="file" accept="application/json,.json" hidden></div>
+<p class="fine">方案保存在当前浏览器。导出的 JSON 可在其他定版或电脑上使用。灯位距离是相对值。</p>
+</section></div></main>
+<dialog id="lighting-preview-dialog" class="zoom-expanded" aria-label="全屏灯光预览"></dialog>
+<script type="module" src="/web/lighting.js"></script></body></html>

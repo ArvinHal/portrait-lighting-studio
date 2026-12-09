@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6f3"><title>映室 · 上镜工作台</title>
+  <link rel="icon" href="data:,"><link rel="stylesheet" href="/web/studio.css"><link rel="stylesheet" href="/web/image-zoom.css">
+</head>
+<body>
+<aside class="rail">
+  <div class="brand"><span class="brandmark" data-icon="aperture"></span><div><strong>映室</strong><small>调试部上镜系统</small></div></div>
+  <nav aria-label="主导航">
+    <a href="#workspace" data-tab="workspace"><i data-icon="sliders"></i>生成工作台</a>
+    <a href="#library" data-tab="library"><i data-icon="stack"></i>定版素材库</a>
+    <a href="#history" data-tab="history"><i data-icon="history"></i>生成记录</a>
+    <a href="/web/lighting.html"><i data-icon="spark"></i>灯光调试</a>
+  </nav>
+  <div class="rail-foot"><button data-logout class="secondary">退出登录</button></div>
+  <script type="module" src="/web/access.js"></script>
+</aside>
+<main>
+  <header><span class="crumb">调试部工作空间 <b>/</b> <strong id="page-name">生成工作台</strong></span><span id="engine" class="engine"><span></span>检查引擎…</span></header>
+  <section id="workspace" class="page">
+    <div class="hero">
+      <div class="hero-copy"><h1>上镜效果工作台</h1><p>一张人脸照片，匹配多套定版。<br>在同一批次查看不同机位、造型与灯光下的效果。</p></div>
+      <div id="film" class="film" aria-hidden="true"></div>
+    </div>
+    <div class="worklayout">
+      <section class="pick">
+        <div class="section-head"><div><h2>选择定版 <small id="catalog-count"></small></h2></div><button class="linkbtn" id="select-all">全选当前结果</button></div>
+        <div class="filters" id="work-filters"></div>
+        <div class="cards" id="work-cards"></div>
+      </section>
+      <aside class="jobpanel">
+        <div class="panel-heading"><span class="iconbox"><i data-icon="portrait"></i></span><h2>人脸照片</h2></div>
+        <p class="muted">上传清晰的单人照片，五官完整可见。</p>
+        <label id="dropzone" class="drop" for="face"><span class="upload-icon"><i data-icon="upload"></i></span><b>点击或拖入照片</b><small>JPG、PNG、WebP · 最大 20 MB</small><input id="face" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <div id="face-picked" hidden><img id="face-preview" alt="人脸照片预览"><div><b id="face-name"></b><button id="change-face" class="linkbtn">更换照片</button></div></div>
+        <div class="job-summary"><span>已选定版</span><strong id="selected-count">0 套</strong></div>
+        <button class="primary generate" id="generate" disabled><i data-icon="spark"></i>生成上镜效果</button>
+        <p id="job-hint" class="hint"></p>
+      </aside>
+    </div>
+  </section>
+  <section id="library" class="page" hidden>
+    <div class="page-heading"><div><h1>定版素材库</h1><p class="muted">按类型和种类维护原始定版，上架后即可在工作台中使用。</p></div><button class="primary" id="import"><i data-icon="plus"></i>导入定版</button></div>
+    <div id="lib-filters" class="filters"></div><div id="lib-cards" class="lib-cards"></div>
+  </section>
+  <section id="history" class="page" hidden>
+    <div class="page-heading"><div><h1>生成记录</h1><p class="muted">按批次查看进度，预览或下载已完成的效果。</p></div><button class="secondary" id="refresh"><i data-icon="refresh"></i>刷新</button></div>
+    <div id="batches"></div>
+  </section>
+  <div id="load-error" role="alert" hidden></div>
+</main>
+<dialog id="editor"><form id="template-form">
+  <div class="modal-head"><h2 id="editor-title">导入定版</h2><button type="button" class="iconbtn" data-close="editor" aria-label="关闭"><i data-icon="close"></i></button></div>
+  <label id="files-label">定版图片<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp"><small>可批量导入，同批次使用下方分类，每张图片以文件名命名。</small></label>
+  <label id="title-label">定版名称<input id="tpl-title" maxlength="60"></label>
+  <div class="split"><label>类型<input id="family" list="families" required maxlength="60" placeholder="选择或输入类型"></label><label>种类<input id="kind" list="kinds" required maxlength="60" placeholder="选择或输入种类"></label></div>
+  <datalist id="families"></datalist><datalist id="kinds"></datalist>
+  <label id="scene-label" hidden>定版画面描述 <em>自动保存</em><textarea id="scene" rows="4" readonly></textarea></label>
+  <label>定版要求 <em>选填</em><textarea id="note" rows="3" maxlength="600" placeholder="例如：保留蓝色侧光与麦克风的位置"></textarea></label>
+  <label>生成灯效 <em>由 Codex 出图</em><select id="generation-look"><option value="">沿用定版要求</option><option value="custom">自定义灯效</option></select></label>
+  <label id="custom-look-label" hidden>自定义灯效<textarea id="custom-look" rows="4" maxlength="600" placeholder="例如：左后方金色轮廓光，正面柔光，背景偏冷"></textarea></label>
+  <label id="active-label" class="checkrow"><input type="checkbox" id="active">在工作台上架</label>
+  <p class="form-error" id="form-error" role="alert"></p>
+  <div class="modal-foot"><button type="button" class="secondary" data-close="editor">取消</button><button class="primary" id="save-template">保存</button></div>
+</form></dialog>
+<dialog id="viewer" aria-labelledby="view-title">
+  <div class="modal-head"><div><h2 id="view-title"></h2><small id="view-meta"></small></div><button class="iconbtn" data-close="viewer" aria-label="关闭预览"><i data-icon="close"></i></button></div>
+  <section id="viewer-preview" class="zoom-panel one-pane" aria-label="大图预览">
+    <div class="zoom-bar">
+      <div class="zoom-buttons">
+        <button type="button" data-zoom-step="-1" aria-label="缩小预览">−</button>
+        <input type="range" data-zoom-range min="25" max="800" step="25" value="100" aria-label="预览缩放比例">
+        <button type="button" data-zoom-step="1" aria-label="放大预览">+</button><output data-zoom-value>100%</output>
+        <button type="button" data-zoom-fit>适应窗口</button>
+      </div>
+      <button type="button" data-zoom-expand aria-expanded="false">全屏看图</button>
+    </div>
+    <div class="zoom-panes"><figure data-zoom-pane="effect"><div class="zoom-surface" tabindex="0" aria-label="图片浏览区"><div class="zoom-sheet"><img id="view-image" data-zoom-media alt="大图预览" draggable="false"></div></div></figure></div>
+  </section>
+  <div class="viewer-actions"><a hidden id="view-download" class="secondary">下载效果图</a><a id="view-lighting" class="secondary">调试灯光</a></div>
+</dialog>
+<div class="toast" role="status" id="toast" hidden></div>
+<script type="module" src="/web/studio.js"></script>
+</body></html>

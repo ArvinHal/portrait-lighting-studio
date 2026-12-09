@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · 映室</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f6f1;color:#19382e;font:16px system-ui,sans-serif}
+main{width:min(92vw,390px);padding:32px;background:white;border:1px solid #d6dfd6;border-radius:16px}
+h1{font-size:25px;margin:0 0 8px}p{font-size:14px;color:#53675f}label{display:grid;gap:6px;margin:18px 0 0;font-size:14px}
+input,button{font:inherit;border-radius:7px;padding:10px 12px}input{border:1px solid #a4b8ad;width:100%}button{width:100%;margin-top:24px;border:0;background:#176652;color:white;cursor:pointer}
+[role=alert]{color:#9b3528}
+</style></head><body><main><h1>登录映室</h1><p>使用管理员指定的工作台账号。</p>
+<form action="/login" method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>账号<input name="username" autocomplete="username" maxlength="100" required autofocus></label>
+<label>密码<input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<button type="submit">登录工作台</button></form></main></body></html>
