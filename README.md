@@ -2,6 +2,12 @@
 
 上传人脸照片，选择定版，生成上镜效果。灯光调试支持 17 种预设、主光和补光及轮廓光的独立设置、双图对照、放大检查和 PNG 导出。工作台使用 Flask、Waitress、SQLite 和浏览器 WebGL2。
 
+## 在线灯光体验
+
+在浏览器里选择自己的定版或人像照片，就能试用灯位、颜色、强度、原图对照和 PNG 导出。照片在当前浏览器中处理，灯光方案可保存到该浏览器。第一次调光需要下载约 99 MB 的深度模型。 [打开灯光体验](https://arvinhal.github.io/portrait-lighting-studio/)
+
+体验页使用与工作台相同的灯光渲染模块。可运行 `python build_demo.py preview` 生成静态站点，再用 `python -m http.server --directory preview 8000` 本机预览。
+
 ## 在自己的电脑运行
 
 Windows 安装 Python 3.10 或更新版本后，双击 **启动上镜工作台.cmd**。首次运行会安装依赖、下载并校验约 99 MB 的深度模型，然后提示管理员指定账号和密码。打开工作台后用这套账号登录。

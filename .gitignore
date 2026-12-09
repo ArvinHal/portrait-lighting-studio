@@ -7,6 +7,12 @@
 !/engine.py
 !/studio.py
 !/fetch_model.py
+!/build_demo.py
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/lighting-demo.yml
 !/requirements.txt
 !/启动上镜工作台.cmd
 !/使用说明.md

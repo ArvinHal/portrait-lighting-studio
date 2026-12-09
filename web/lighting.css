@@ -5,3 +5,7 @@
 .gel-picker{display:flex;align-items:center;gap:8px;font-size:12px}.gel-picker input{width:42px;height:29px;padding:0 2px;border:1px solid var(--line);border-radius:5px;background:white;cursor:pointer}.gel-picker output{color:#53685c;font-variant-numeric:tabular-nums}
 #gel-swatches{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#gel-swatches button{width:23px;height:23px;border:1px solid #25363244;border-radius:5px;background:var(--gel);padding:0}#gel-swatches button[aria-pressed=true]{outline:2px solid #215f4d;outline-offset:2px}
 #rig-description:empty{display:none}
+html:not([data-mode=demo]) [data-demo-only],html[data-mode=demo] [data-studio-only]{display:none!important}
+html[data-mode=demo] main{margin:0 auto;max-width:1420px;padding-inline:clamp(12px,3vw,36px)}
+.demo-photo{font-weight:600}
+.demo-photo small{display:block;margin-top:5px;font-weight:400;color:#607367}

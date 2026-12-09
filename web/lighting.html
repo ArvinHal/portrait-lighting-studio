@@ -1,12 +1,16 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>灯光调试 · 映室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/web/studio.css"><link rel="stylesheet" href="/web/lighting.css"><link rel="stylesheet" href="/web/image-zoom.css"></head>
-<body><aside class="rail"><div class="brand"><span class="brandmark">◉</span><div><strong>映室</strong><small>调试部上镜系统</small></div></div>
+<title>灯光调试 · 映室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./lighting.css"><link rel="stylesheet" href="./image-zoom.css"></head>
+<body><aside class="rail" data-studio-only><div class="brand"><span class="brandmark">◉</span><div><strong>映室</strong><small>调试部上镜系统</small></div></div>
 <nav aria-label="主导航"><a href="/#workspace">生成工作台</a><a href="/#library">定版素材库</a><a href="/#history">生成记录</a><a class="on" aria-current="page" href="/web/lighting.html">灯光调试</a></nav><div class="rail-foot"><button data-logout class="secondary">退出登录</button></div></aside>
-<script type="module" src="/web/access.js"></script>
-<main><header><span class="crumb">调试部工作空间 <b>/</b> 灯光调试</span><span class="engine online"><span></span>本地布光</span></header>
-<div class="page-heading"><div><h1>灯光调试</h1><p class="muted">对同一张样片比较灯位、灯具和色温，按定版保存方案。</p></div></div>
+<main><header data-studio-only><span class="crumb">调试部工作空间 <b>/</b> 灯光调试</span><span class="engine online"><span></span>本地布光</span></header>
+<div class="page-heading" data-studio-only><div><h1>灯光调试</h1><p class="muted">对同一张样片比较灯位、灯具和色温，按定版保存方案。</p></div></div>
+<div class="page-heading" data-demo-only><div><h1>映室 · 灯光体验</h1><p class="muted">用自己的照片试灯、对照原图，再导出调光效果。</p></div></div>
 <div class="light-layout"><section class="stage">
-<label class="field">样片或原始定版<select id="sources"></select></label>
+<label class="field" data-studio-only>样片或原始定版<select id="sources"></select></label>
+<label class="field demo-photo" data-demo-only>选择定版或人像照片
+  <input type="file" id="demo-photo" accept=".jpg,.jpeg,.png,.webp" aria-describedby="demo-photo-help" disabled>
+  <small id="demo-photo-help">支持 JPG、PNG、WebP，最大 20 MB。照片在当前浏览器中处理。</small>
+</label>
 <div id="lighting-preview-anchor">
   <section class="zoom-panel" id="lighting-preview" aria-label="灯光效果预览">
     <div class="zoom-bar">
@@ -27,10 +31,10 @@
     </div>
   </section>
 </div>
-<p role="status" id="progress">正在读取素材…</p><div class="toolbar"><button id="download" class="primary" disabled>下载效果 PNG</button><button id="apply-generation" class="secondary" disabled>用于当前定版生成</button><button id="reset-face" class="secondary" hidden>撤回试贴</button></div>
-<details><summary>用一张人脸做五点对齐试贴</summary><p>本机检测双眼、鼻尖和嘴角，按最大人脸做几何对齐。可检查角度和位置，侧脸、麦克风遮挡处需要看原图核对。</p><label>选择人脸照片<input type="file" accept="image/jpeg,image/png,image/webp" id="fit-face"></label></details>
+<p role="status" id="progress">正在准备灯光工具…</p><div class="toolbar"><button id="download" class="primary" disabled>下载效果 PNG</button><button id="apply-generation" class="secondary" data-studio-only disabled>用于当前定版生成</button><button id="reset-face" class="secondary" data-studio-only hidden>撤回试贴</button></div>
+<details data-studio-only><summary>用一张人脸做五点对齐试贴</summary><p>本机检测双眼、鼻尖和嘴角，按最大人脸做几何对齐。可检查角度和位置，侧脸、麦克风遮挡处需要看原图核对。</p><label>选择人脸照片<input type="file" accept="image/jpeg,image/png,image/webp" id="fit-face"></label></details>
 </section>
-<section class="controls"><h2>灯光方案</h2><label class="field">选择方案<select id="rig"></select></label>
+<section class="controls"><h2>灯光方案</h2><label class="field">选择方案<select id="rig" disabled></select></label>
 <p id="rig-description" class="fine"></p>
 <fieldset id="settings" disabled><legend>灯位设置</legend><div id="slots" class="slots" aria-label="选择灯具"></div>
 <label class="toggle"><input id="enabled" type="checkbox"> 启用此灯</label>
@@ -49,4 +53,4 @@
 <p class="fine">方案保存在当前浏览器。导出的 JSON 可在其他定版或电脑上使用。灯位距离是相对值。</p>
 </section></div></main>
 <dialog id="lighting-preview-dialog" class="zoom-expanded" aria-label="全屏灯光预览"></dialog>
-<script type="module" src="/web/lighting.js"></script></body></html>
+<script type="module" src="./lighting.js"></script></body></html>
