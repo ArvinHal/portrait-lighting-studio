@@ -3,12 +3,45 @@ import * as ort from './vendor/ort/ort.wasm.min.mjs';
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/ort/', import.meta.url).href;
 const sessions = new Map();
+const demo = new URL(location.href).searchParams.has('demo');
+
+async function downloadModelPart(url) {
+  const response = await fetch(url, {signal: AbortSignal.timeout(60000)});
+  if (!response.ok) throw new Error('深度模型加载失败，请重新选择照片重试。');
+  return response;
+}
+
+async function downloadDemoModel() {
+  const folder = new URL('./vendor/depth-anything/', import.meta.url);
+  const {size, chunkSize} = await (await downloadModelPart(new URL('model.json', folder))).json();
+  const bytes = new Uint8Array(size);
+  const count = Math.ceil(size / chunkSize);
+  let loaded = 0;
+  for (let start = 0; start < count; start += 4) {
+    const batch = Array.from({length: Math.min(4, count - start)}, (_, step) => start + step);
+    await Promise.all(batch.map(async index => {
+      const response = await downloadModelPart(new URL(`depth-${index}.bin`, folder));
+      const part = new Uint8Array(await response.arrayBuffer());
+      const offset = index * chunkSize;
+      if (part.length !== Math.min(chunkSize, size - offset)) throw new Error('深度模型文件不完整，请刷新后重试。');
+      bytes.set(part, offset);
+      loaded += part.length;
+      self.postMessage({downloaded: loaded / size});
+    }));
+  }
+  return bytes;
+}
 
 async function session(name) {
   const models = {depth:'depth-anything/model.onnx', face:'yunet/yunet.onnx'};
   if (!sessions.has(name)) {
-    sessions.set(name, ort.InferenceSession.create(new URL('./vendor/' + models[name], import.meta.url).href,
-      {executionProviders:['wasm']}).catch(error => { sessions.delete(name); throw error; }));
+    const model = async () => {
+      const input = demo && name === 'depth'
+        ? await downloadDemoModel()
+        : new URL('./vendor/' + models[name], import.meta.url).href;
+      return ort.InferenceSession.create(input, {executionProviders:['wasm']});
+    };
+    sessions.set(name, model().catch(error => { sessions.delete(name); throw error; }));
   }
   return sessions.get(name);
 }

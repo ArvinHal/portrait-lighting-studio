@@ -1,5 +1,6 @@
 """Build the public lighting demo from a fixed list of client-side assets."""
 import argparse
+import json
 import shutil
 from pathlib import Path
 
@@ -18,13 +19,25 @@ ASSETS = (
     "vendor/studiolight/rembrandt_classic.json", "vendor/studiolight/high_fashion_beauty.json",
     "vendor/studiolight/golden_hour_window.json", "vendor/studiolight/cinematic_film_noir.json",
     "vendor/studiolight/direct_on_camera_flash.json",
-    "vendor/depth-anything/LICENSE", "vendor/depth-anything/model.onnx",
+    "vendor/depth-anything/LICENSE",
 )
 
 # Permit model/WASM requests to this site, and object URLs for local photos.
 CSP = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
        "style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; "
        "worker-src 'self' blob:; base-uri 'none'; form-action 'none'")
+
+
+def write_model(destination):
+    folder = destination / "vendor/depth-anything"
+    size = fetch_model.TARGET.stat().st_size
+    chunk_size = 4 * 1024 * 1024
+    # Serve small files to clients whose upstream connection stalls on a large
+    # response. The browser reassembles the exact same verified ONNX bytes.
+    with fetch_model.TARGET.open("rb") as model:
+        for index, part in enumerate(iter(lambda: model.read(chunk_size), b"")):
+            (folder / f"depth-{index}.bin").write_bytes(part)
+    (folder / "model.json").write_text(json.dumps({"size": size, "chunkSize": chunk_size}), encoding="utf-8")
 
 
 def build(destination):
@@ -40,6 +53,7 @@ def build(destination):
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / name, target)
+    write_model(destination)
     (destination / "index.html").write_text(html, encoding="utf-8")
     shutil.copyfile(ROOT / "LICENSE", destination / "LICENSE")
 

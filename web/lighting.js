@@ -11,7 +11,9 @@ const ranges={azimuth:['水平方位',-180,180,1,'°'],elevation:['仰角',-90,9
 const gels = {'中性白':'#ffffff','金琥珀':'#ffc567','珊瑚粉':'#ff96a8','洋红':'#ff73ce','紫罗兰':'#b590ff','钴蓝':'#7498ff','冰青':'#65e5ff','青绿':'#80ffc3'};
 const presets=Object.fromEntries(diyPresets.map(({id,rig})=>[id,rig]));
 const sources=new Map(), pending=new Map();
-const worker=new Worker(new URL('./lighting-worker.js',import.meta.url),{type:'module'});
+const workerUrl=new URL('./lighting-worker.js',import.meta.url);
+if(demo)workerUrl.searchParams.set('demo','1');
+const worker=new Worker(workerUrl,{type:'module'});
 let serial=0, role='key', rig, profiles, base, demoSource, workerFailure, busy=false, ready=false;
 const rad=degrees=>degrees*Math.PI/180;
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
@@ -48,7 +50,16 @@ previewDialog.addEventListener('close', () => {
 });
 async function json(url){const r=await fetch(url);if(!demo&&r.status===401)location.replace('/login');if(!r.ok)throw Error('素材读取失败 '+r.status);return r.json()}
 function saved(){return JSON.parse(localStorage.getItem(key())||'[]')}
-worker.onmessage=({data})=>{const job=pending.get(data.id);if(!job)return;pending.delete(data.id);if(data.error)job.reject(Error(data.error));else job.resolve(data.result)};
+worker.onmessage=({data})=>{
+  if(busy&&typeof data.downloaded==='number'){
+    notify(data.downloaded<1?`正在加载深度模型 · ${Math.floor(100*data.downloaded)}%`:'模型已加载，正在分析照片…');
+    return;
+  }
+  const job=pending.get(data.id);
+  if(!job)return;
+  pending.delete(data.id);
+  if(data.error)job.reject(Error(data.error));else job.resolve(data.result);
+};
 worker.onerror=event=>{
   workerFailure=Error(event.message||'模型运行出错，请刷新后重试。');
   for(const job of pending.values())job.reject(workerFailure);
