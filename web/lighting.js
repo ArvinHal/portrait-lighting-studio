@@ -12,7 +12,11 @@ const gels = {'中性白':'#ffffff','金琥珀':'#ffc567','珊瑚粉':'#ff96a8',
 const presets=Object.fromEntries(diyPresets.map(({id,rig})=>[id,rig]));
 const sources=new Map(), pending=new Map();
 const workerUrl=new URL('./lighting-worker.js',import.meta.url);
-if(demo)workerUrl.searchParams.set('demo','1');
+if(demo){
+  workerUrl.searchParams.set('demo','1');
+  const version=new URL(import.meta.url).searchParams.get('v');
+  if(version)workerUrl.searchParams.set('v',version);
+}
 const worker=new Worker(workerUrl,{type:'module'});
 let serial=0, role='key', rig, profiles, base, demoSource, workerFailure, busy=false, ready=false;
 const rad=degrees=>degrees*Math.PI/180;
@@ -51,6 +55,10 @@ previewDialog.addEventListener('close', () => {
 async function json(url){const r=await fetch(url);if(!demo&&r.status===401)location.replace('/login');if(!r.ok)throw Error('素材读取失败 '+r.status);return r.json()}
 function saved(){return JSON.parse(localStorage.getItem(key())||'[]')}
 worker.onmessage=({data})=>{
+  if(busy&&data.modelRetrying){
+    notify('网络较慢，正在重试模型下载，已下载部分会保留。');
+    return;
+  }
   if(busy&&typeof data.downloaded==='number'){
     notify(data.downloaded<1?`正在加载深度模型 · ${Math.floor(100*data.downloaded)}%`:'模型已加载，正在分析照片…');
     return;
@@ -72,7 +80,7 @@ async function infer(task,image){
 }
 function setBusy(value){
   busy=value;
-  for(const id of ['sources','fit-face','reset-face','demo-photo'])el(id).disabled=value;
+  for(const id of ['sources','fit-face','reset-face','demo-photo','retry-demo'])el(id).disabled=value;
   for(const id of ['settings','rig','save','download','export-rig','import-rig'])el(id).disabled=value||!ready;
   el('apply-generation').disabled=value||!ready||!current()?.template;
 }
@@ -136,6 +144,7 @@ async function prepare(image){
 }
 async function loadSource(url='/api/media/'+current().id, decoded){
   ready=false;
+  el('retry-demo').hidden=true;
   el('reset-face').hidden=true;el('fit-face').value='';
   el('output').width=1;el('output').height=1;
   previewZoom.setImageSize(0, 0);
@@ -149,7 +158,12 @@ async function loadSource(url='/api/media/'+current().id, decoded){
   base.getContext('2d').drawImage(img,0,0,base.width,base.height);
   previewZoom.setImageSize(base.width, base.height);
   loadRigs();applyRig();
-  await prepare(base);
+  try {
+    await prepare(base);
+  } catch(error) {
+    if(demo)el('retry-demo').hidden=false;
+    throw error;
+  }
   notify('原光估算完成，可调灯或下载 · '+base.width+' × '+base.height+' px');
 }
 async function loadDemoPhoto(file){
@@ -376,6 +390,7 @@ async function start(){
       downloadBlob(blob,title+'.png')},'image/png');
   };
   if(demo){
+    el('retry-demo').onclick=()=>run(()=>loadSource(demoSource.url));
     el('save').textContent='保存到此浏览器';
     el('demo-photo').onchange=event=>{
       const input=event.currentTarget, file=input.files[0];

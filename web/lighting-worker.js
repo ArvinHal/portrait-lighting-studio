@@ -5,32 +5,125 @@ ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/ort/', import.meta.url).href;
 const sessions = new Map();
 const demo = new URL(location.href).searchParams.has('demo');
+const modelCacheName = 'portrait-lighting-depth-v2';
+const stallTimeout = 30000;
+let depthDownload;
 
-async function downloadModelPart(url) {
-  const response = await fetch(url, {signal: AbortSignal.timeout(60000)});
-  if (!response.ok) throw new Error('深度模型加载失败，请重新选择照片重试。');
-  return response;
+// Time out a stalled connection, even in the middle of a response. A slow
+// connection that continues to deliver bytes gets the full time it needs.
+async function fetchModelBytes(url, capacity, reload) {
+  const controller = new AbortController();
+  let timer;
+  function resetTimer() {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), stallTimeout);
+  }
+  resetTimer();
+  try {
+    const response = await fetch(url, {signal: controller.signal, cache: reload ? 'reload' : 'default'});
+    if (!response.ok || !response.body) throw Error('模型下载请求失败');
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(capacity);
+    let length = 0;
+    resetTimer();
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return bytes.subarray(0, length);
+      if (length + value.length > capacity) throw Error('模型文件长度超出预期');
+      bytes.set(value, length);
+      length += value.length;
+      resetTimer();
+    }
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
+async function retryModel(read, onRetry) {
+  for (const delay of [0, 600, 1800]) {
+    if (delay) {
+      onRetry();
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+    try {
+      return await read(delay > 0);
+    } catch (error) {
+      if (delay === 1800) throw error;
+    }
+  }
+}
+
+async function getModelPart(cache, url, length, onRetry) {
+  try {
+    const cached = await cache?.match(url);
+    if (cached) {
+      const bytes = new Uint8Array(await cached.arrayBuffer());
+      if (bytes.length === length) return bytes;
+    }
+  } catch {} // Use the network if browser storage is unavailable.
+  const bytes = await retryModel(async reload => {
+    const part = await fetchModelBytes(url, length, reload);
+    if (part.length !== length) throw Error('模型分段不完整');
+    return part;
+  }, onRetry);
+  try {
+    await cache?.put(url, new Response(bytes));
+  } catch {} // Storage quota should never prevent relighting.
+  return bytes;
 }
 
 async function downloadDemoModel() {
-  const folder = new URL('./vendor/depth-anything/', import.meta.url);
-  const {size, chunkSize} = await (await downloadModelPart(new URL('model.json', folder))).json();
-  const bytes = new Uint8Array(size);
-  const count = Math.ceil(size / chunkSize);
-  let loaded = 0;
-  for (let start = 0; start < count; start += 4) {
-    const batch = Array.from({length: Math.min(4, count - start)}, (_, step) => start + step);
-    await Promise.all(batch.map(async index => {
-      const response = await downloadModelPart(new URL(`depth-${index}.bin`, folder));
-      const part = new Uint8Array(await response.arrayBuffer());
-      const offset = index * chunkSize;
-      if (part.length !== Math.min(chunkSize, size - offset)) throw new Error('深度模型文件不完整，请刷新后重试。');
-      bytes.set(part, offset);
-      loaded += part.length;
-      self.postMessage({downloaded: loaded / size});
-    }));
+  const folder = new URL('./vendor/depth-anything/parts-v2/', import.meta.url);
+  const onRetry = () => self.postMessage({modelRetrying:true});
+  try {
+    if (!depthDownload) {
+      const manifest = await retryModel(async reload => {
+        const bytes = await fetchModelBytes(new URL('model.json', folder), 4096, reload);
+        return JSON.parse(new TextDecoder().decode(bytes));
+      }, onRetry);
+      const {size, chunkSize, sha256} = manifest;
+      if (!Number.isSafeInteger(size) || !Number.isSafeInteger(chunkSize)
+          || chunkSize < 1 || size < chunkSize || !/^[a-f0-9]{64}$/.test(sha256)) {
+        throw Error('深度模型清单格式异常');
+      }
+      depthDownload = {...manifest, bytes:new Uint8Array(size), completed:new Set(), loaded:0};
+    }
+    const download = depthDownload;
+    const {size, chunkSize, sha256, bytes, completed} = download;
+    const count = Math.ceil(size / chunkSize);
+    let cache;
+    try {cache = await self.caches?.open(modelCacheName);} catch {}
+    let next = 0;
+    let failure;
+    const progress = () => self.postMessage({downloaded:download.loaded / size});
+    progress();
+    async function downloadParts() {
+      while (next < count && !failure) {
+        const index = next++;
+        if (completed.has(index)) continue;
+        const url = new URL(`depth-${index}.bin`, folder);
+        url.searchParams.set('model', sha256);
+        const offset = index * chunkSize;
+        try {
+          const part = await getModelPart(cache, url, Math.min(chunkSize, size - offset), onRetry);
+          bytes.set(part, offset);
+          completed.add(index);
+          download.loaded += part.length;
+          progress();
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+    }
+    // Let in-flight parts finish before permitting a manual retry.
+    await Promise.all(Array.from({length:4}, downloadParts));
+    if (failure) throw failure;
+    return bytes;
+  } catch (error) {
+    console.warn('深度模型下载失败', error);
+    throw Error('深度模型下载中断。请检查网络后点「重试处理」，已下载部分会继续使用。');
   }
-  return bytes;
 }
 
 async function session(name) {
@@ -40,7 +133,9 @@ async function session(name) {
       const input = demo && name === 'depth'
         ? await downloadDemoModel()
         : new URL('./vendor/' + models[name], import.meta.url).href;
-      return ort.InferenceSession.create(input, {executionProviders:['wasm']});
+      const inference = await ort.InferenceSession.create(input, {executionProviders:['wasm']});
+      if (demo && name === 'depth') depthDownload = undefined;
+      return inference;
     };
     sessions.set(name, model().catch(error => { sessions.delete(name); throw error; }));
   }

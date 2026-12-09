@@ -1,5 +1,6 @@
 """Build the public lighting demo from a fixed list of client-side assets."""
 import argparse
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -29,15 +30,16 @@ CSP = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
 
 
 def write_model(destination):
-    folder = destination / "vendor/depth-anything"
+    folder = destination / "vendor/depth-anything/parts-v2"
+    folder.mkdir(parents=True, exist_ok=True)
     size = fetch_model.TARGET.stat().st_size
-    chunk_size = 4 * 1024 * 1024
-    # Serve small files to clients whose upstream connection stalls on a large
-    # response. The browser reassembles the exact same verified ONNX bytes.
+    chunk_size = 2 * 1024 * 1024
+    # Each part is independently retried and cached under the model digest.
     with fetch_model.TARGET.open("rb") as model:
         for index, part in enumerate(iter(lambda: model.read(chunk_size), b"")):
             (folder / f"depth-{index}.bin").write_bytes(part)
-    (folder / "model.json").write_text(json.dumps({"size": size, "chunkSize": chunk_size}), encoding="utf-8")
+    manifest = {"size": size, "chunkSize": chunk_size, "sha256": fetch_model.DIGEST}
+    (folder / "model.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
 def build(destination):
@@ -45,6 +47,12 @@ def build(destination):
     html = (WEB / "lighting.html").read_text(encoding="utf-8")
     html = html.replace('<html lang="zh-CN">', '<html lang="zh-CN" data-mode="demo">', 1)
     html = html.replace("<title>灯光调试 · 映室</title>", "<title>映室 · 灯光体验</title>", 1)
+    # Use matching page and worker code even when a browser has cached an older
+    # release whose model follows a different download layout.
+    revision = hashlib.sha256()
+    for name in ("lighting.js", "lighting-worker.js"):
+        revision.update((WEB / name).read_text(encoding="utf-8").encode("utf-8"))
+    html = html.replace('src="./lighting.js"', f'src="./lighting.js?v={revision.hexdigest()[:12]}"', 1)
     html = html.replace("</head>", f'<meta http-equiv="Content-Security-Policy" content="{CSP}"></head>', 1)
     if 'data-mode="demo"' not in html or 'Content-Security-Policy' not in html:
         raise RuntimeError("The lighting page template no longer matches the demo build.")
